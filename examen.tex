@@ -11,7 +11,7 @@
 \usepackage{graphicx}
 \usepackage{enumitem}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,babel}
 \usepackage[most]{tcolorbox}
 \usepackage{hyperref}
 
@@ -75,24 +75,54 @@ AguaClara, una empresa municipal de agua potable de la zona de Quevedo, usa un s
 Compara cuatro opciones de arquitectura distribuida con los datos de AguaClara: monolito modular, arquitectura orientada a servicios (SOA), microservicios con comunicación síncrona (REST o gRPC) y microservicios con cola de mensajes (arquitectura orientada a eventos). En cada celda indica si la opción resuelve, empeora o no cambia el problema de esa fila, y por qué en pocas palabras. Luego elige una opción, o una combinación, y explica por qué descartas las demás con al menos dos datos del caso.
 
 \begin{respuesta}[a.1 -- Tabla comparativa]
-\small
+\footnotesize
 \begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{2.6cm}|Y|Y|Y|Y|}
 \hline
 \textbf{Criterio del caso} & \textbf{Monolito modular} & \textbf{SOA (servicios)} & \textbf{Microservicios síncronos} & \textbf{Microservicios con cola de mensajes} \\ \hline
-\textbf{Portal saturado que bloquea el envío de lecturas} & & & & \\ \hline
-\textbf{Pasarela de pagos que tarda hasta 25 s} & & & & \\ \hline
-\textbf{Pérdida de señal de 15 a 60 min} & & & & \\ \hline
-\textbf{Actualizar sin detener el sistema} & & & & \\ \hline
-\textbf{Equipo de 3 desarrolladores} & & & & \\ \hline
-\textbf{Costo de operación con 3 servidores} & & & & \\ \hline
+\textbf{Portal saturado que bloquea el envío de lecturas} &
+\textbf{No cambia.} Sigue siendo un proceso y una base: las consultas del 1 al 5 compiten con las 18.000 lecturas diarias. &
+\textbf{No cambia.} El ESB y la base compartida reciben a la vez el tráfico del portal y el de las tabletas. &
+\textbf{Resuelve en parte.} Portal y lecturas corren aparte, pero si el portal llama en cadena a otros servicios, la carga se propaga. &
+\textbf{Resuelve.} Las lecturas entran por un servicio propio y una cola; el pico del portal no las frena. \\ \hline
+\textbf{Pasarela de pagos que tarda hasta 25 s} &
+\textbf{No cambia.} La llamada bloquea hilos del mismo proceso que calcula planillas. &
+\textbf{No cambia.} Las llamadas síncronas por el ESB arrastran los 25 s. &
+\textbf{Empeora.} Cada salto retiene un hilo; con 200 hilos, 8 pagos/s (200/25) saturan el portal. &
+\textbf{Resuelve.} El portal responde al instante y un worker espera a la pasarela. \\ \hline
+\textbf{Pérdida de señal de 15 a 60 min} &
+\textbf{No cambia.} La tableta sigue dependiendo de que el servidor responda en el momento. &
+\textbf{No cambia.} Mismo problema; el ESB no ayuda a un cliente desconectado. &
+\textbf{Empeora.} Para aceptar una lectura deben estar arriba varios servicios encadenados. &
+\textbf{Resuelve} junto con una cola local en la tableta: guardar, reenviar y confirmar es el mismo modelo. \\ \hline
+\textbf{Actualizar sin detener el sistema} &
+\textbf{No cambia.} Un solo despliegue: cualquier cambio reinicia todo (la hora de parada). &
+\textbf{Resuelve en parte.} Servicios separados, pero el ESB central obliga a coordinar versiones. &
+\textbf{Resuelve en parte.} Despliegue independiente, pero las llamadas al servicio que reinicia fallan en ese momento. &
+\textbf{Resuelve.} Los mensajes esperan en la cola durable mientras se actualiza el consumidor; no se pierden lecturas. \\ \hline
+\textbf{Equipo de 3 desarrolladores} &
+\textbf{Resuelve.} Un repositorio y un despliegue; sin infraestructura nueva que aprender. &
+\textbf{Empeora.} ESB, contratos y gobierno de servicios son demasiado para 3 personas. &
+\textbf{Empeora.} Muchos servicios, APIs versionadas y fallos distribuidos difíciles de depurar. &
+\textbf{Empeora un poco.} Se suma un bróker; es manejable si se limita a 4 o 5 piezas. \\ \hline
+\textbf{Costo de operación con 3 servidores} &
+\textbf{Resuelve.} Cabe en un servidor y deja los otros para réplica y respaldo. &
+\textbf{Empeora.} El ESB pide recursos propios dentro de solo 3 servidores. &
+\textbf{Empeora.} Un contenedor por servicio, gateway y descubrimiento no dejan espacio para réplicas. &
+\textbf{No cambia.} El bróker es un contenedor más; todo cabe en 3 servidores. \\ \hline
 \end{tabularx}
 \end{respuesta}
 
 \begin{respuesta}[a.2 -- Decisión y opciones descartadas]
 \begin{itemize}
-  \item \textbf{Opción elegida (o combinación):}
+  \item \textbf{Opción elegida (o combinación):} combinación de monolito modular y cola de mensajes. Planillas, deuda y clientes quedan juntos en un núcleo modular. Registro de lecturas, cobro y SMS salen a servicios pequeños que se comunican por RabbitMQ, y el portal queda como aplicación de solo lectura en su propio servidor.
   \item \textbf{Por qué descarto cada una de las otras opciones (con datos del caso):}
-  \item \textbf{Qué pierdo al elegir esta opción:}
+  \begin{itemize}
+    \item \emph{Monolito modular puro:} ordena el código, pero sigue en un proceso. Del 1 al 5 el portal seguiría frenando las 18.000 lecturas diarias, y cada actualización seguiría deteniendo todo durante una hora.
+    \item \emph{SOA:} el ESB es una pieza central más que operar y no quita la espera de 25 s de la pasarela. Con 3 desarrolladores y 3 servidores no hay cómo mantenerlo.
+    \item \emph{Microservicios síncronos:} empeoran el problema de los pagos (8 pagos/s bastan para agotar 200 hilos esperando 25 s) y el de la señal rural, porque cada lectura necesita que varios servicios respondan a la vez. Además, muchos servicios para 3 desarrolladores.
+    \item \emph{Microservicios con cola para todo:} partir planillas y deuda obligaría a manejar transacciones distribuidas entre datos que hoy se actualizan juntos. Con 3 servidores no hay espacio para tantos servicios con réplica.
+  \end{itemize}
+  \item \textbf{Qué pierdo al elegir esta opción:} la deuda que ve el ciudadano y las lecturas en la sede quedan con consistencia eventual (minutos de retraso). RabbitMQ en S1 es un punto único de fallo. Los mensajes pueden llegar repetidos, así que todos los consumidores deben ser idempotentes. Depurar un flujo que pasa por la cola cuesta más, y hay que vigilar colas y mensajes rechazados. Los servicios comparten una instancia de PostgreSQL (un esquema cada uno), lo que deja algo de acoplamiento.
 \end{itemize}
 \end{respuesta}
 
