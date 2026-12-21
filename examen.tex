@@ -130,30 +130,96 @@ Compara cuatro opciones de arquitectura distribuida con los datos de AguaClara: 
 \subsection*{Inciso b) ($1,5/10$)}
 Dibuja los componentes de la opción que elegiste y cómo se comunican. Distingue con líneas distintas la comunicación síncrona de la asíncrona, e indica qué funciones del caso separas y cuáles dejas juntas.
 
+\clearpage
 \begin{respuesta}[b.1 -- Diagrama de componentes y comunicación]
-\guia{(Reemplace el esqueleto por su diagrama. Use líneas continuas para comunicación sincrónica y discontinuas para asíncrona).}
-
 \begin{center}
-\begin{tikzpicture}[comp/.style={draw,rounded corners,minimum width=2.8cm,minimum height=1cm,align=center},
-  >={Stealth}]
-  \node[comp] (c1) {Componente 1};
-  \node[comp,right=3cm of c1] (c2) {Componente 2};
-  \node[comp,right=3cm of c2] (c3) {Componente 3};
-  \draw[->] (c1) -- node[above]{\scriptsize protocolo} (c2);
-  \draw[->,dashed] (c2) -- node[above]{\scriptsize evento} (c3);
-\end{tikzpicture}
+\rotatebox{90}{\resizebox{22.5cm}{!}{%
+\begin{tikzpicture}[
+  font=\normalsize,
+  comp/.style={draw, rounded corners=2pt, align=center, minimum width=3.4cm,
+               minimum height=1.2cm, text width=3.2cm},
+  s1/.style={comp, fill=blue!12},
+  s2/.style={comp, fill=orange!18},
+  s3/.style={comp, fill=green!14},
+  ext/.style={comp, fill=gray!20, rounded corners=0pt, double},
+  sync/.style={-{Stealth[length=2.5mm]}, thick},
+  async/.style={-{Stealth[length=2.5mm]}, thick, dashed},
+  asyncb/.style={{Stealth[length=2.5mm]}-{Stealth[length=2.5mm]}, thick, dashed},
+  lbl/.style={font=\footnotesize, align=center, inner sep=1.5pt}
+]
+% ---------- fila 0: ingesta de lecturas ----------
+\node[ext] (tab) at (0,0)   {App tableta\\(SQLite + outbox)};
+\node[s1]  (ngl) at (6,0)   {nginx-lecturas};
+\node[s1]  (lec) at (12,0)  {svc-lecturas\\(blue/green)};
+\node[s1]  (pg)  at (18,0)  {PostgreSQL\\principal};
+% ---------- fila 1: bróker y núcleo ----------
+\node[s1]  (mq)  at (12,-3.2) {RabbitMQ\\(exchanges + colas)};
+\node[s3]  (nuc) at (18,-3.2) {Núcleo facturación\\(monolito modular:\\planillas + deuda)};
+% ---------- fila 2: pagos y notificaciones ----------
+\node[ext] (pas) at (6,-6.4)  {Pasarela de pagos\\(hasta 25 s)};
+\node[s2]  (pag) at (12,-6.4) {svc-pagos\\(API + workers)};
+\node[s3]  (not) at (18,-6.4) {svc-notificaciones};
+\node[ext] (sms) at (24,-6.4) {Proveedor SMS};
+% ---------- fila 3: portal ciudadano ----------
+\node[ext] (ciu) at (0,-9.6)  {Navegador\\ciudadano};
+\node[s2]  (ngp) at (6,-9.6)  {nginx-portal\\(rate limit)};
+\node[s2]  (por) at (12,-9.6) {portal-web\\(x2, solo lectura)};
+\node[s2]  (red) at (18,-9.6) {Redis\\(caché de deuda)};
+\node[s3]  (rep) at (24,-9.6) {PostgreSQL\\réplica (lectura)};
+
+% ---------- flujos síncronos (línea continua) ----------
+\draw[sync] (tab) -- node[lbl,above]{HTTPS POST\\/lecturas} (ngl);
+\draw[sync] (ngl) -- node[lbl,above]{REST} (lec);
+\draw[sync] (lec) -- node[lbl,above]{SQL\\lectura + outbox} (pg);
+\draw[sync] (nuc) -- node[lbl,right]{SQL} (pg);
+\draw[sync] ([yshift=3mm]pag.west) -- node[lbl,above]{HTTPS cobro\\timeout 30 s} ([yshift=3mm]pas.east);
+\draw[sync] ([yshift=-3mm]pas.east) -- node[lbl,below]{webhook\\confirmación} ([yshift=-3mm]pag.west);
+\draw[sync] (not) -- node[lbl,above]{HTTPS API} (sms);
+\draw[sync] (ciu) -- node[lbl,above]{HTTPS} (ngp);
+\draw[sync] (ngp) -- node[lbl,above]{REST} (por);
+\draw[sync] (por) -- node[lbl,above]{GET deuda} (red);
+\draw[sync] (por) -- node[lbl,left]{POST /pagos\\(202 Accepted)} (pag);
+\draw[sync] (por.south) -- ++(0,-1) -| node[lbl,below,pos=0.25]{SQL solo lectura (fallo de caché)} (rep.south);
+
+% ---------- flujos asíncronos (línea discontinua) ----------
+\draw[async]  (lec) -- node[lbl,right]{LecturaRegistrada} (mq);
+\draw[async]  ([yshift=3mm]mq.east) -- node[lbl,above]{LecturaRegistrada\\PagoConfirmado} ([yshift=3mm]nuc.west);
+\draw[async]  ([yshift=-3mm]nuc.west) -- node[lbl,below]{PlanillaEmitida} ([yshift=-3mm]mq.east);
+\draw[asyncb] (pag) -- node[lbl,left]{PagoSolicitado (cola de trabajo)\\PagoConfirmado} (mq);
+\draw[async]  (mq.south east) -- node[lbl,below,sloped,pos=0.55]{PagoConfirmado\\PlanillaEmitida} (not.north west);
+\draw[async]  (pg.east) -- (26.8,0) |- (rep.east);
+\node[lbl, rotate=90] at (27.25,-4.8) {replicación streaming (WAL)};
+
+% ---------- leyenda ----------
+\draw[sync]  (0,-12.6) -- (1.6,-12.6) node[right, lbl]{Síncrona (HTTPS / REST / SQL)};
+\draw[async] (8,-12.6) -- (9.6,-12.6) node[right, lbl]{Asíncrona (RabbitMQ / replicación)};
+\node[draw, fill=blue!12,   minimum width=0.8cm, minimum height=0.45cm] (l1) at (17,-12.6) {};
+\node[right, lbl] at (l1.east) {S1: ingesta y datos};
+\node[draw, fill=orange!18, minimum width=0.8cm, minimum height=0.45cm] (l2) at (22.5,-12.6) {};
+\node[right, lbl] at (l2.east) {S2: cara pública};
+\node[draw, fill=green!14,  minimum width=0.8cm, minimum height=0.45cm] (l3) at (17,-13.5) {};
+\node[right, lbl] at (l3.east) {S3: back-office y réplica};
+\node[draw, double, fill=gray!20, minimum width=0.8cm, minimum height=0.45cm] (l4) at (22.5,-13.5) {};
+\node[right, lbl] at (l4.east) {Externo / cliente};
+\end{tikzpicture}}}
 \end{center}
 \end{respuesta}
 
 \begin{respuesta}[b.2 -- Funciones separadas y funciones que quedan juntas]
+\small
 \begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3.5cm}|p{2.6cm}|Y|}
 \hline
 \textbf{Función del caso} & \textbf{¿Separada o junta?} & \textbf{Con qué componente queda y por qué} \\ \hline
-\textbf{Registro de lecturas} & & \\ \hline
-\textbf{Cálculo de planillas} & & \\ \hline
-\textbf{Cobro en línea} & & \\ \hline
-\textbf{Notificaciones por SMS} & & \\ \hline
-\textbf{Portal ciudadano} & & \\ \hline
+\textbf{Registro de lecturas} & Separada &
+\texttt{svc-lecturas} (S1). Es la única función con escritura masiva (18.000 lecturas diarias del 20 al 27) y sus clientes pierden señal de 15 a 60 min. Separada, se despliega sola y no comparte CPU con el portal. Solo valida, guarda y publica \texttt{LecturaRegistrada}. \\ \hline
+\textbf{Cálculo de planillas} & Junta (con deuda y clientes) &
+Núcleo de facturación (S3), monolito modular. Planillas, tarifas, saldo y abonos usan el mismo modelo y necesitan transacciones ACID entre sí; partirlos exigiría sagas que 3 desarrolladores no pueden mantener. Corre en lote después del día 27. \\ \hline
+\textbf{Cobro en línea} & Separada &
+\texttt{svc-pagos} (S2). Aísla la única dependencia de hasta 25 s. Detrás de una cola, esa espera solo ocupa sus propios workers; el portal y el cálculo de planillas no la sienten. Publica \texttt{PagoConfirmado}. \\ \hline
+\textbf{Notificaciones por SMS} & Separada &
+\texttt{svc-notificaciones} (S3). Consume eventos y llama al proveedor con reintentos. Si el proveedor cae, los mensajes esperan en la cola y el pago no se revierte. \\ \hline
+\textbf{Portal ciudadano} & Separada (solo lectura) &
+\texttt{portal-web} (S2). Recibe los miles de consultas del 1 al 5. Lee la deuda de Redis o de la réplica en S3, nunca de la base principal, y delega el pago en \texttt{svc-pagos}. \\ \hline
 \end{tabularx}
 \end{respuesta}
 
@@ -162,21 +228,43 @@ Dibuja los componentes de la opción que elegiste y cómo se comunican. Distingu
 Para cada interacción decide si la comunicación será síncrona (REST o gRPC) o asíncrona. Si es asíncrona, indica si usarías una cola de mensajes (por ejemplo, RabbitMQ) o un registro de eventos (por ejemplo, Kafka). Explica qué pasa si el receptor está caído en ese momento y justifica cada decisión con un dato del caso.
 
 \begin{respuesta}[c.1 -- Síncrono o asíncrono en cada interacción]
-\small
-\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3cm}|p{1.8cm}|p{1.8cm}|Y|Y|}
+\footnotesize
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3cm}|>{\raggedright\arraybackslash}p{1.8cm}|>{\raggedright\arraybackslash}p{1.8cm}|Y|Y|}
 \hline
 \textbf{Interacción} & \textbf{Síncrona o asíncrona} & \textbf{Tecnología} & \textbf{Si el receptor está caído} & \textbf{Justificación con datos del caso} \\ \hline
-\textbf{1. Un lecturista envía una lectura desde su tableta} & & & & \\ \hline
-\textbf{2. El portal solicita el cobro a la pasarela de pagos} & & & & \\ \hline
-\textbf{3. Un ciudadano consulta su deuda} & & & & \\ \hline
-\textbf{4. Al confirmarse un pago, se envía el SMS y se actualiza la deuda} & & & & \\ \hline
+\textbf{1. Un lecturista envía una lectura desde su tableta} &
+Asíncrona para el lecturista; el envío es REST con confirmación &
+Cola local en la tableta + REST; luego cola RabbitMQ &
+La tableta guarda la lectura y sigue trabajando. Reintenta cada vez más espaciado (30 s hasta 10 min) y solo la marca como enviada al recibir confirmación. Si cae RabbitMQ, la lectura ya está guardada en PostgreSQL y se publica al volver. &
+Los cortes de 15 a 60 min se repiten varias veces al día. Con 1.500 lecturas por lecturista al día (18.000/12), un corte de 60 min deja unas 190 lecturas pendientes en una jornada de 8 h. \\ \hline
+\textbf{2. El portal solicita el cobro a la pasarela de pagos} &
+Asíncrona &
+Cola RabbitMQ (cola de trabajo) &
+El pago queda pendiente y el mensaje sigue en la cola. El worker reintenta con la misma clave de pago para no cobrar dos veces; tras 3 intentos pasa a una cola de rechazados para revisión manual. El portal sigue atendiendo. &
+La pasarela tarda hasta 25 s. En modo síncrono, 8 pagos por segundo bastan para ocupar 200 hilos (200/25) y bloquear el portal; hoy esa espera detiene hasta el cálculo de planillas. \\ \hline
+\textbf{3. Un ciudadano consulta su deuda} &
+Síncrona &
+REST sobre caché Redis y réplica de lectura &
+Si cae la réplica, responde desde la caché indicando la hora del dato. Si cae la caché, consulta la réplica. Nunca pasa a la base principal. &
+El ciudadano espera la respuesta en pantalla. La deuda solo cambia con la planilla mensual o un pago, así que se cachea bien y los picos del 1 al 5 no llegan al servidor de lecturas. \\ \hline
+\textbf{4. Al confirmarse un pago, se envía el SMS y se actualiza la deuda} &
+Asíncrona &
+RabbitMQ: un evento, dos colas &
+Cada cola guarda el evento hasta que vuelve su consumidor; uno caído no frena al otro. Si falla el proveedor SMS, se reintenta. La deuda se descuenta una sola vez porque cada pago tiene un identificador único. &
+Son dos consumidores del mismo hecho. Un fallo del proveedor SMS externo no debe deshacer ni demorar el registro del pago. \\ \hline
 \end{tabularx}
 \end{respuesta}
 
 \begin{respuesta}[c.2 -- ¿Cola de mensajes o registro de eventos?]
 \begin{itemize}
-  \item \textbf{Para las interacciones asíncronas elijo:} \guia{cola de mensajes / registro de eventos / ambos}
+  \item \textbf{Para las interacciones asíncronas elijo:} cola de mensajes (RabbitMQ).
   \item \textbf{Justificación (orden de los mensajes, si hay que volver a leer eventos pasados, número de consumidores, costo de operación):}
+  \begin{itemize}
+    \item \emph{Orden:} no hace falta un orden global. Cada lectura lleva medidor, periodo y hora de captura, y el núcleo toma la vigente sin importar en qué orden llegó.
+    \item \emph{Volver a leer eventos:} no se necesita. Lecturas y pagos se guardan en PostgreSQL antes de publicar el evento; para recalcular una planilla se consulta la base, no un historial de eventos como el de Kafka.
+    \item \emph{Consumidores:} cada evento tiene uno o dos (el pago confirmado va al núcleo y a notificaciones). Basta con una cola por consumidor, y RabbitMQ ya trae confirmación manual, reintentos y cola de rechazados.
+    \item \emph{Volumen y costo:} 18.000 lecturas al día son unas 0,2 por segundo, poco para un solo nodo de RabbitMQ en un contenedor. Kafka con alta disponibilidad pide 3 brokers, es decir, los 3 servidores solo para mensajería, y es más difícil de operar para 3 desarrolladores.
+  \end{itemize}
 \end{itemize}
 \end{respuesta}
 
