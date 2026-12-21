@@ -1,0 +1,190 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noquoting]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{lmodern}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usepackage[most]{tcolorbox}
+\usepackage{hyperref}
+
+\newtcolorbox{respuesta}[1][]{colback=green!4,colframe=green!50!black,
+  fonttitle=\bfseries,title={Respuesta #1},breakable}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\guia}[1]{\textcolor{gray}{\small #1}}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Universidad Técnica Estatal de Quevedo}\\[2pt]
+Facultad de Ciencias de la Computación -- Carrera de Software\\
+Aplicaciones Distribuidas (ISR-701) -- Periodo SPA 2026-2027\\[8pt]
+{\large\bfseries Plantilla de respuesta -- Pregunta 1: decisión de arquitectura distribuida}
+\end{center}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Estudiante:} Rivas Piloso Dayver Yahir
+  \item \textbf{Cédula:} 0000000000
+  \item \textbf{Paralelo:} B
+  \item \textbf{Fecha:} 21/12/2026
+  \item \textbf{Docente:} Gleiston Cicerón Guerrero Ulloa
+  \item \textbf{Repositorio:} \url{https://github.com/USUARIO/REPOSITORIO}
+\end{itemize}
+
+\subsection*{Instrucciones}
+\begin{itemize}
+  \item Escriba sus respuestas únicamente dentro de los recuadros verdes \emph{Respuesta} y en las celdas de las tablas; borre el texto gris de guía.
+  \item No existe una única respuesta correcta: se califica la decisión que tome y que la justifique con los datos del caso (cifras, restricciones y problemas descritos).
+  \item Una respuesta genérica, que podría aplicarse a cualquier sistema sin mencionar los datos de AguaClara, se califica como máximo en el nivel 1.
+  \item Puede dibujar el diagrama con TikZ o insertar una imagen de su autoría con \verb|\includegraphics|.
+  \item No se escribe código: las respuestas se dan con texto, tablas y diagramas.
+  \item El PDF debe compilar sin errores a partir de este archivo.
+\end{itemize}
+
+\section*{Pregunta 1 (decisión de arquitectura distribuida, $10/10$)}
+
+\subsection*{Caso: AguaClara}
+AguaClara, una empresa municipal de agua potable de la zona de Quevedo, usa un sistema monolítico en Java con una sola base de datos PostgreSQL, instalado en un único servidor. El sistema cubre cinco funciones:
+\begin{enumerate}
+  \item Registro de lecturas de medidores que hacen 12 lecturistas con tabletas en sectores rurales;
+  \item Cálculo de planillas mensuales;
+  \item Cobro en línea mediante una pasarela de pagos externa, que tarda hasta 25 segundos en confirmar cada transacción;
+  \item Envío de notificaciones por SMS mediante un proveedor externo; y
+  \item Un portal donde los ciudadanos consultan su deuda y pagan su planilla.
+\end{enumerate}
+
+\textbf{Situación actual:}
+\begin{itemize}
+  \item En la semana de lectura (del 20 al 27 de cada mes) se registran unas 18000 lecturas al día.
+  \item La señal celular en los sectores rurales se pierde varias veces al día, entre 15 y 60 minutos cada vez.
+  \item Del 1 al 5 de cada mes, cuando vencen las planillas, el portal recibe miles de consultas y todo el sistema se vuelve lento: las tabletas no logran enviar lecturas.
+  \item Si la pasarela de pagos no responde, el portal se queda esperando y además se detiene el cálculo de planillas.
+  \item Cada actualización obliga a detener el sistema durante una hora; en la última se perdieron las lecturas de un día completo de un sector.
+  \item La empresa tiene 3 desarrolladores y presupuesto para 3 servidores.
+\end{itemize}
+
+% =====================================================================
+\subsection*{Inciso a) ($3,0/10$)}
+Compara cuatro opciones de arquitectura distribuida con los datos de AguaClara: monolito modular, arquitectura orientada a servicios (SOA), microservicios con comunicación síncrona (REST o gRPC) y microservicios con cola de mensajes (arquitectura orientada a eventos). En cada celda indica si la opción resuelve, empeora o no cambia el problema de esa fila, y por qué en pocas palabras. Luego elige una opción, o una combinación, y explica por qué descartas las demás con al menos dos datos del caso.
+
+\begin{respuesta}[a.1 -- Tabla comparativa]
+\small
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{2.6cm}|Y|Y|Y|Y|}
+\hline
+\textbf{Criterio del caso} & \textbf{Monolito modular} & \textbf{SOA (servicios)} & \textbf{Microservicios síncronos} & \textbf{Microservicios con cola de mensajes} \\ \hline
+\textbf{Portal saturado que bloquea el envío de lecturas} & & & & \\ \hline
+\textbf{Pasarela de pagos que tarda hasta 25 s} & & & & \\ \hline
+\textbf{Pérdida de señal de 15 a 60 min} & & & & \\ \hline
+\textbf{Actualizar sin detener el sistema} & & & & \\ \hline
+\textbf{Equipo de 3 desarrolladores} & & & & \\ \hline
+\textbf{Costo de operación con 3 servidores} & & & & \\ \hline
+\end{tabularx}
+\end{respuesta}
+
+\begin{respuesta}[a.2 -- Decisión y opciones descartadas]
+\begin{itemize}
+  \item \textbf{Opción elegida (o combinación):}
+  \item \textbf{Por qué descarto cada una de las otras opciones (con datos del caso):}
+  \item \textbf{Qué pierdo al elegir esta opción:}
+\end{itemize}
+\end{respuesta}
+
+% =====================================================================
+\subsection*{Inciso b) ($1,5/10$)}
+Dibuja los componentes de la opción que elegiste y cómo se comunican. Distingue con líneas distintas la comunicación síncrona de la asíncrona, e indica qué funciones del caso separas y cuáles dejas juntas.
+
+\begin{respuesta}[b.1 -- Diagrama de componentes y comunicación]
+\guia{(Reemplace el esqueleto por su diagrama. Use líneas continuas para comunicación sincrónica y discontinuas para asíncrona).}
+
+\begin{center}
+\begin{tikzpicture}[comp/.style={draw,rounded corners,minimum width=2.8cm,minimum height=1cm,align=center},
+  >={Stealth}]
+  \node[comp] (c1) {Componente 1};
+  \node[comp,right=3cm of c1] (c2) {Componente 2};
+  \node[comp,right=3cm of c2] (c3) {Componente 3};
+  \draw[->] (c1) -- node[above]{\scriptsize protocolo} (c2);
+  \draw[->,dashed] (c2) -- node[above]{\scriptsize evento} (c3);
+\end{tikzpicture}
+\end{center}
+\end{respuesta}
+
+\begin{respuesta}[b.2 -- Funciones separadas y funciones que quedan juntas]
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3.5cm}|p{2.6cm}|Y|}
+\hline
+\textbf{Función del caso} & \textbf{¿Separada o junta?} & \textbf{Con qué componente queda y por qué} \\ \hline
+\textbf{Registro de lecturas} & & \\ \hline
+\textbf{Cálculo de planillas} & & \\ \hline
+\textbf{Cobro en línea} & & \\ \hline
+\textbf{Notificaciones por SMS} & & \\ \hline
+\textbf{Portal ciudadano} & & \\ \hline
+\end{tabularx}
+\end{respuesta}
+
+% =====================================================================
+\subsection*{Inciso c) ($2,5/10$)}
+Para cada interacción decide si la comunicación será síncrona (REST o gRPC) o asíncrona. Si es asíncrona, indica si usarías una cola de mensajes (por ejemplo, RabbitMQ) o un registro de eventos (por ejemplo, Kafka). Explica qué pasa si el receptor está caído en ese momento y justifica cada decisión con un dato del caso.
+
+\begin{respuesta}[c.1 -- Síncrono o asíncrono en cada interacción]
+\small
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{3cm}|p{1.8cm}|p{1.8cm}|Y|Y|}
+\hline
+\textbf{Interacción} & \textbf{Síncrona o asíncrona} & \textbf{Tecnología} & \textbf{Si el receptor está caído} & \textbf{Justificación con datos del caso} \\ \hline
+\textbf{1. Un lecturista envía una lectura desde su tableta} & & & & \\ \hline
+\textbf{2. El portal solicita el cobro a la pasarela de pagos} & & & & \\ \hline
+\textbf{3. Un ciudadano consulta su deuda} & & & & \\ \hline
+\textbf{4. Al confirmarse un pago, se envía el SMS y se actualiza la deuda} & & & & \\ \hline
+\end{tabularx}
+\end{respuesta}
+
+\begin{respuesta}[c.2 -- ¿Cola de mensajes o registro de eventos?]
+\begin{itemize}
+  \item \textbf{Para las interacciones asíncronas elijo:} \guia{cola de mensajes / registro de eventos / ambos}
+  \item \textbf{Justificación (orden de los mensajes, si hay que volver a leer eventos pasados, número de consumidores, costo de operación):}
+\end{itemize}
+\end{respuesta}
+
+% =====================================================================
+\subsection*{Inciso d) ($1,75/10$)}
+Propón cómo empaquetar y levantar el sistema con Docker y Docker Compose en los 3 servidores disponibles. Indica qué contenedores tendrías (incluido el bróker de mensajes, si lo usas), cuáles comparten red y cuáles tienen volumen persistente, y en qué servidor iría cada grupo de contenedores. Justifica la distribución con dos problemas del caso: que el portal no afecte al envío de lecturas, y que al actualizar un servicio no se pierdan datos.
+
+\begin{respuesta}[d.1 -- Contenedores y su ubicación]
+\small
+\begin{tabularx}{\linewidth}{|p{3cm}|p{1.8cm}|p{2.2cm}|p{1.6cm}|Y|}
+\hline
+\textbf{Contenedor (servicio)} & \textbf{Servidor (S1/S2/S3)} & \textbf{Red(es)} & \textbf{Volumen (sí/no)} & \textbf{Por qué ahí} \\ \hline
+ & & & & \\ \hline
+ & & & & \\ \hline
+ & & & & \\ \hline
+\end{tabularx}
+
+\guia{(Agregue las filas que necesite).}
+\end{respuesta}
+
+\begin{respuesta}[d.2 -- Justificación]
+\begin{itemize}
+  \item \textbf{Cómo evito que el portal afecte al envío de lecturas:}
+  \item \textbf{Cómo actualizo un servicio sin perder datos:}
+\end{itemize}
+\end{respuesta}
+
+% =====================================================================
+\subsection*{Inciso e) ($1,25/10$, Unidad I)}
+Cuando un lecturista pierde la señal durante 60 minutos, el sistema queda dividido en dos partes que no se comunican. Decide qué debe priorizar el sistema en ese momento: seguir registrando lecturas, aunque la sede central vea datos desactualizados (disponibilidad), o rechazar registros hasta que vuelva la conexión (consistencia). Justifica tu decisión con el modelo CAP. Explica cómo se pondrían de acuerdo los datos cuando vuelva la conexión, por ejemplo qué pasa si la lectura del mismo medidor se registró dos veces.
+
+\begin{respuesta}[e -- Decisión según el modelo CAP]
+\begin{itemize}
+  \item \textbf{Mi sistema prioriza:} \guia{disponibilidad (AP) / consistencia (CP)}
+  \item \textbf{Justificación con el modelo CAP y los datos del caso:}
+  \item \textbf{Cómo se reconcilian los datos al volver la conexión:}
+  \item \textbf{Cómo evito que una lectura quede registrada dos veces:}
+\end{itemize}
+\end{respuesta}
+
+\end{document}
