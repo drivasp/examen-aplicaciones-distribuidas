@@ -31,11 +31,11 @@ Aplicaciones Distribuidas (ISR-701) -- Periodo SPA 2026-2027\\[8pt]
 
 \begin{itemize}[leftmargin=*]
   \item \textbf{Estudiante:} Rivas Piloso Dayver Yahir
-  \item \textbf{Cédula:} 0000000000
+  \item \textbf{Cédula:} 1206971937
   \item \textbf{Paralelo:} B
   \item \textbf{Fecha:} 21/12/2026
   \item \textbf{Docente:} Gleiston Cicerón Guerrero Ulloa
-  \item \textbf{Repositorio:} \url{https://github.com/USUARIO/REPOSITORIO}
+  \item \textbf{Repositorio:} \url{https://github.com/drivasp/examen-aplicaciones-distribuidas}
 \end{itemize}
 
 \subsection*{Instrucciones}
@@ -316,10 +316,17 @@ Cuando un lecturista pierde la señal durante 60 minutos, el sistema queda divid
 
 \begin{respuesta}[e -- Decisión según el modelo CAP]
 \begin{itemize}
-  \item \textbf{Mi sistema prioriza:} \guia{disponibilidad (AP) / consistencia (CP)}
-  \item \textbf{Justificación con el modelo CAP y los datos del caso:}
+  \item \textbf{Mi sistema prioriza:} disponibilidad (AP).
+  \item \textbf{Justificación con el modelo CAP y los datos del caso:} según CAP, durante una partición el sistema debe elegir entre seguir respondiendo o mantener a todos los nodos con el mismo dato. En AguaClara la partición es parte de la rutina: la señal se pierde varias veces al día por 15 a 60 min. Con CP, el lecturista quedaría parado en cada corte; a unas 190 lecturas por hora, un corte de 60 min son unas 190 lecturas sin registrar, y la semana de lectura (20 al 27) no tiene margen para eso. Lo que cuesta AP es poco: cada medidor pertenece a un solo lecturista por periodo, así que casi no hay escrituras simultáneas sobre el mismo dato, y las planillas se calculan después del día 27, de modo que una hora de retraso en la sede no cambia ninguna. La consistencia fuerte se mantiene dentro de la sede: cada lectura se valida y se guarda en una transacción antes de confirmarla a la tableta.
   \item \textbf{Cómo se reconcilian los datos al volver la conexión:}
-  \item \textbf{Cómo evito que una lectura quede registrada dos veces:}
+  \begin{enumerate}
+    \item Antes de salir a ruta, la tableta descarga sus medidores con la lectura del mes anterior, para validar sin señal (por ejemplo, una lectura menor que la anterior).
+    \item Sin señal, cada lectura se guarda en la tableta como pendiente, con un identificador único generado ahí mismo, el medidor, el periodo, el valor, la hora de captura y la ubicación GPS.
+    \item Al volver la señal, la tableta envía los pendientes en lotes de 50, del más antiguo al más nuevo.
+    \item El servidor responde lectura por lectura (creada, ya existía o en conflicto) y la tableta marca como enviadas solo las confirmadas. Si el lote se corta, reenvía el resto sin riesgo.
+    \item Si llega otra lectura del mismo medidor y periodo con un valor distinto, no se sobrescribe: las dos se guardan, la nueva queda en revisión y un supervisor decide cuál vale. La tableta sincroniza su reloj cada vez que tiene red, y el servidor guarda también la hora de llegada para detectar relojes desfasados.
+  \end{enumerate}
+  \item \textbf{Cómo evito que una lectura quede registrada dos veces:} el identificador único de cada lectura nace en la tableta y viaja en todos los reintentos. En la base es la clave primaria: si llega una segunda vez, el servidor no inserta nada y devuelve la lectura ya guardada. Además, una restricción única por medidor y periodo impide que dos lecturas distintas cuenten para la misma planilla. Como RabbitMQ puede entregar un mensaje más de una vez, cada consumidor anota el identificador del mensaje en la misma transacción en que aplica el cambio, y descarta los que ya procesó.
 \end{itemize}
 \end{respuesta}
 
